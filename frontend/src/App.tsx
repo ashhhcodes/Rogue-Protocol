@@ -7,15 +7,18 @@ import {
   FlaskConical,
   GitBranch,
   LayoutDashboard,
+  Moon,
   PanelLeftClose,
   PanelLeftOpen,
   RefreshCw,
   RotateCcw,
   ShieldCheck,
+  Sun,
   TerminalSquare,
 } from "lucide-react";
 
 import { apiClient } from "./api/client";
+import { useTheme } from "./components/ThemeContext";
 import type { HealthResponse } from "./types/agentshield";
 import { AgentWorkspaceView } from "./views/AgentWorkspaceView";
 import { DocumentationView } from "./views/DocumentationView";
@@ -62,7 +65,7 @@ const NAV_GROUPS: Array<{
 const ROUTE_META: Record<NavRoute, { title: string; subtitle: string }> = {
   overview: {
     title: "Overview",
-    subtitle: "Control-plane health, model availability, and recent execution history.",
+    subtitle: "Zero-trust AI agent security overview and guided demo launch.",
   },
   workspace: {
     title: "Agent Workspace",
@@ -103,11 +106,13 @@ const ROUTE_META: Record<NavRoute, { title: string; subtitle: string }> = {
 };
 
 export default function App() {
+  const { theme, toggleTheme } = useTheme();
   const [route, setRoute] = useState<NavRoute>("overview");
   const [collapsed, setCollapsed] = useState(false);
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [checkingHealth, setCheckingHealth] = useState(true);
   const [focusedSessionId, setFocusedSessionId] = useState<string | null>(null);
+  const [arenaAutoRunToken, setArenaAutoRunToken] = useState(0);
 
   const checkHealth = useCallback(async () => {
     setCheckingHealth(true);
@@ -134,36 +139,53 @@ export default function App() {
     setRoute(target);
   };
 
+  const startArenaDemo = () => {
+    setArenaAutoRunToken((n) => n + 1);
+    setRoute("arena");
+  };
+
   const connected = health !== null;
   const meta = ROUTE_META[route];
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-transparent text-ink-primary">
+    <div className="flex h-screen w-screen overflow-hidden bg-canvas text-ink">
       {/* Collapsible Sidebar */}
       <aside
         className={`${
           collapsed ? "w-[58px]" : "w-[228px]"
-        } shrink-0 bg-surface/95 backdrop-blur-sm border-r border-line flex flex-col transition-[width] duration-150`}
+        } shrink-0 bg-surface border-r border-line flex flex-col transition-[width] duration-150`}
       >
-        <div className="h-[54px] px-3.5 border-b border-line flex items-center justify-between gap-2">
+        <div
+          className={`border-b border-line flex shrink-0 ${
+            collapsed
+              ? "flex-col items-center justify-center gap-2 py-2.5 px-2"
+              : "h-[54px] px-3.5 items-center justify-between gap-2"
+          }`}
+        >
           <button
             type="button"
             onClick={() => setRoute("overview")}
-            className="flex items-center gap-2.5 min-w-0 text-left group"
+            title="AgentShield — Overview"
+            aria-label="AgentShield — Overview"
+            className="flex items-center gap-2.5 min-w-0 text-left group shrink-0"
           >
-            <span className="w-7 h-7 rounded-xs bg-elevated border border-accent-line/70 flex items-center justify-center shrink-0 shadow-glow-blue/60 group-hover:border-accent transition-colors">
+            <span className="w-7 h-7 rounded-xs bg-elevated border border-line-strong flex items-center justify-center shrink-0 group-hover:border-accent transition-colors">
               <svg width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true">
                 <path
                   d="M10 1.75L3 4.75V9.6C3 14.05 6.02 17.55 10 18.75C13.98 17.55 17 14.05 17 9.6V4.75L10 1.75Z"
-                  stroke="#F1F5F9"
+                  className="stroke-ink"
                   strokeWidth="1.5"
                 />
-                <path d="M10 5.5V14.5M6.5 9.5H13.5" stroke="#38BDF8" strokeWidth="1.6" />
+                <path
+                  d="M10 5.5V14.5M6.5 9.5H13.5"
+                  className="stroke-accent"
+                  strokeWidth="1.6"
+                />
               </svg>
             </span>
             {!collapsed ? (
               <div className="leading-tight min-w-0">
-                <div className="text-[13px] font-semibold tracking-tight text-ink-primary truncate">
+                <div className="text-[13px] font-semibold tracking-tight text-ink truncate">
                   AgentShield
                 </div>
                 <div className="text-[10px] font-mono text-ink-muted truncate">
@@ -175,7 +197,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => setCollapsed((v) => !v)}
-            className="p-1 text-ink-muted hover:text-accent hover:bg-elevated rounded-xs shrink-0 transition-colors"
+            className="p-1.5 text-ink-muted hover:text-ink hover:bg-elevated rounded-xs shrink-0 transition-colors"
             title={collapsed ? "Expand navigation" : "Collapse navigation"}
             aria-label={collapsed ? "Expand navigation" : "Collapse navigation"}
           >
@@ -206,14 +228,14 @@ export default function App() {
                     title={item.label}
                     className={`relative w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-xs border text-xs transition-all active:scale-[0.985] ${
                       active
-                        ? "bg-elevated border-line-strong text-ink-primary shadow-glow-blue/30"
-                        : "border-transparent text-ink-secondary hover:bg-hover/80 hover:text-ink-primary"
+                        ? "bg-accent-soft border-accent-line text-ink font-medium"
+                        : "border-transparent text-ink-secondary hover:bg-elevated hover:text-ink"
                     } ${collapsed ? "justify-center px-0" : ""}`}
                   >
                     {active ? (
                       <span
                         aria-hidden="true"
-                        className="absolute left-0 top-1 bottom-1 w-[2.5px] rounded-r-sm bg-accent shadow-glow-blue"
+                        className="absolute left-0 top-1 bottom-1 w-[2.5px] rounded-r-sm bg-accent"
                       />
                     ) : null}
                     <Icon
@@ -229,16 +251,16 @@ export default function App() {
           ))}
         </nav>
 
-        <div className="p-3 border-t border-line bg-canvas/50 text-[10px] font-mono space-y-1.5">
+        <div className="p-3 border-t border-line bg-elevated/40 text-[10px] font-mono space-y-1.5">
           <div className={`flex items-center ${collapsed ? "justify-center" : "justify-between"} gap-2`}>
             <span className="inline-flex items-center gap-1.5">
               <span
                 className={`w-2 h-2 rounded-full ${
-                  connected ? "bg-status-allow animate-pulse-soft" : "bg-status-deny"
+                  connected ? "bg-ok-border animate-pulse-soft" : "bg-bad-border"
                 }`}
               />
               {!collapsed ? (
-                <span className={connected ? "text-status-allow font-medium" : "text-status-deny font-medium"}>
+                <span className={connected ? "text-ok-ink font-medium" : "text-bad-ink font-medium"}>
                   {checkingHealth && !health ? "Checking…" : connected ? "API Connected" : "API Offline"}
                 </span>
               ) : null}
@@ -247,7 +269,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => void checkHealth()}
-                className="p-0.5 text-ink-muted hover:text-accent transition-colors"
+                className="p-0.5 text-ink-muted hover:text-ink transition-colors"
                 aria-label="Reconnect API"
                 title="Recheck API health"
               >
@@ -265,29 +287,56 @@ export default function App() {
 
       {/* Main Content */}
       <main className="flex-1 min-w-0 flex flex-col overflow-hidden">
-        <header className="h-[54px] shrink-0 px-5 border-b border-line bg-surface/90 backdrop-blur-sm flex items-center justify-between gap-4">
+        <header className="h-[54px] shrink-0 px-5 border-b border-line bg-surface flex items-center justify-between gap-4">
           <div className="flex items-baseline gap-3 min-w-0">
-            <h1 className="text-[14px] font-semibold tracking-tight text-ink-primary shrink-0">
+            <h1 className="text-[14px] font-semibold tracking-tight text-ink shrink-0">
               {meta.title}
             </h1>
             <p className="text-xs text-ink-secondary truncate hidden md:block">{meta.subtitle}</p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              title={
+                theme === "light"
+                  ? "Switch to dark mode (Graphite)"
+                  : "Switch to light mode (Editorial)"
+              }
+              aria-label={
+                theme === "light"
+                  ? "Switch to dark mode (Graphite)"
+                  : "Switch to light mode (Editorial)"
+              }
+              className="inline-flex items-center gap-1.5 text-[10px] font-mono font-medium px-2 py-1 rounded-xs border border-line-strong bg-surface text-ink-secondary hover:bg-elevated hover:text-ink transition-colors active:scale-[0.98]"
+            >
+              {theme === "light" ? (
+                <>
+                  <Moon className="w-3 h-3" />
+                  <span>Dark</span>
+                </>
+              ) : (
+                <>
+                  <Sun className="w-3 h-3" />
+                  <span>Light</span>
+                </>
+              )}
+            </button>
             <span
               className={`hidden sm:inline-flex items-center gap-1.5 text-[10px] font-mono px-2 py-0.5 rounded-xs border ${
                 connected
-                  ? "border-status-allow-line bg-status-allow-bg text-status-allow"
-                  : "border-status-deny-line bg-status-deny-bg text-status-deny"
+                  ? "border-ok-border bg-ok-soft text-ok-ink"
+                  : "border-bad-border bg-bad-soft text-bad-ink"
               }`}
             >
               <span
                 className={`w-1.5 h-1.5 rounded-full ${
-                  connected ? "bg-status-allow" : "bg-status-deny"
+                  connected ? "bg-ok-border" : "bg-bad-border"
                 }`}
               />
               {connected ? "ZERO-TRUST ONLINE" : "API OFFLINE"}
             </span>
-            <span className="text-[10px] font-mono uppercase tracking-wider text-ink-secondary border border-line bg-elevated/70 px-2 py-0.5 rounded-xs">
+            <span className="text-[10px] font-mono uppercase tracking-wider text-ink-secondary border border-line bg-elevated px-2 py-0.5 rounded-xs">
               Incursion 2027 · v0.10
             </span>
           </div>
@@ -300,6 +349,7 @@ export default function App() {
               onRetryConnection={() => void checkHealth()}
               onNavigate={setRoute}
               onInspectSession={inspectSession}
+              onRunArenaDemo={startArenaDemo}
             />
           ) : null}
           {route === "workspace" ? (
@@ -315,12 +365,15 @@ export default function App() {
               onRetryConnection={() => void checkHealth()}
               onNavigate={setRoute}
               onInspectSession={inspectSession}
+              autoRunToken={arenaAutoRunToken}
+              onConsumeAutoRun={() => setArenaAutoRunToken(0)}
             />
           ) : null}
           {route === "contracts" ? (
             <IntentContractsView
               backendConnected={connected}
               onRetryConnection={() => void checkHealth()}
+              onNavigate={setRoute}
             />
           ) : null}
           {route === "threat" ? (
@@ -340,6 +393,7 @@ export default function App() {
               backendConnected={connected}
               onRetryConnection={() => void checkHealth()}
               initialSessionId={focusedSessionId}
+              onNavigate={setRoute}
             />
           ) : null}
           {route === "recovery" ? (
