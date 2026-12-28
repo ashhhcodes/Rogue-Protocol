@@ -4,6 +4,7 @@ import { ArrowUpRight } from "lucide-react";
 import { apiClient, ApiError } from "../api/client";
 import type {
   BenchmarkEvidenceResponse,
+  EdaEvidenceResponse,
   SessionSummaryRecord,
   SystemStatusResponse,
 } from "../types/agentshield";
@@ -44,6 +45,7 @@ export function OverviewView({
   const [status, setStatus] = useState<SystemStatusResponse | null>(null);
   const [sessions, setSessions] = useState<SessionSummaryRecord[]>([]);
   const [benchmarks, setBenchmarks] = useState<BenchmarkEvidenceResponse | null>(null);
+  const [eda, setEda] = useState<EdaEvidenceResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -52,14 +54,16 @@ export function OverviewView({
     setLoading(true);
     setError(null);
     try {
-      const [sys, sess, bench] = await Promise.all([
+      const [sys, sess, bench, edaResp] = await Promise.all([
         apiClient.getSystemStatus(),
         apiClient.listSessions(),
         apiClient.getBenchmarks(),
+        apiClient.getEda(),
       ]);
       setStatus(sys);
       setSessions(sess);
       setBenchmarks(bench);
+      setEda(edaResp);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to load system overview.");
     } finally {
@@ -89,52 +93,57 @@ export function OverviewView({
 
   const caps = status?.capabilities;
   const winner = benchmarks?.comparison?.frozen_routing_config.selected_runtime_winner;
+  const retainedRecords = eda?.summary?.retained_processed_records ?? null;
+  const verifiedModelsCount =
+    benchmarks?.model_acquisition?.filter((m) => m.status === "downloaded").length ??
+    caps?.models_downloaded_count ??
+    null;
 
   return (
     <div className="p-5 space-y-6 overflow-y-auto flex-1">
       {error ? <ErrorBanner message={error} onRetry={() => void loadOverview()} /> : null}
 
       {/* Top Operational Posture */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-px bg-line border border-line rounded-sm overflow-hidden">
-        <div className="p-4 bg-surface">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+        <div className="p-4 bg-surface border border-line border-t-2 border-t-status-allow rounded-sm shadow-panel hover:border-line-strong transition-colors">
           <p className="text-[10px] font-mono uppercase tracking-wider text-ink-muted">
             Control Plane
           </p>
-          <div className="mt-1.5 flex items-center gap-2">
+          <div className="mt-2 flex items-center gap-2">
             <StatusPill label={status?.status === "ok" ? "OPERATIONAL" : "UNKNOWN"} tone="allow" />
-            <span className="font-mono text-[11px] text-ink-secondary">
+            <span className="font-mono text-[11px] text-ink-secondary tabular-nums">
               API v{status?.api_version ?? "—"}
             </span>
           </div>
-          <p className="mt-2 font-mono text-[11px] text-ink-muted">
+          <p className="mt-2.5 font-mono text-[11px] text-ink-muted">
             {status?.policy_rule_count ?? 0} YAML rules · Default{" "}
             {status?.default_contract ?? "—"}
           </p>
         </div>
 
-        <div className="p-4 bg-surface">
+        <div className="p-4 bg-surface border border-line border-t-2 border-t-accent rounded-sm shadow-panel hover:border-line-strong transition-colors">
           <p className="text-[10px] font-mono uppercase tracking-wider text-ink-muted">
             LLM Provider Configuration
           </p>
-          <div className="mt-1.5 flex items-center gap-2">
+          <div className="mt-2 flex items-center gap-2">
             <StatusPill
               label={caps?.live_llm_configured ? "ENV CONFIGURED" : "OFFLINE ONLY"}
-              tone={caps?.live_llm_configured ? "allow" : "review"}
+              tone={caps?.live_llm_configured ? "allow" : "neutral"}
             />
           </div>
-          <p className="mt-2 font-mono text-[11px] text-ink-muted truncate">
+          <p className="mt-2.5 font-mono text-[11px] text-ink-muted truncate">
             {caps?.llm_model_hint ?? "No hosted model in .env"} · keys server-side only
           </p>
         </div>
 
-        <div className="p-4 bg-surface">
+        <div className="p-4 bg-surface border border-line border-t-2 border-t-status-recovery rounded-sm shadow-panel hover:border-line-strong transition-colors">
           <p className="text-[10px] font-mono uppercase tracking-wider text-ink-muted">
             ML Screening Stack
           </p>
-          <p className="mt-1.5 font-mono text-sm font-medium text-ink-primary">
+          <p className="mt-2 font-mono text-sm font-medium text-ink-primary truncate">
             {winner?.config_id ?? "ML-4_Adaptive_2Model"}
           </p>
-          <p className="mt-1.5 font-mono text-[11px] text-ink-muted tabular-nums">
+          <p className="mt-2 font-mono text-[11px] text-ink-muted tabular-nums">
             {caps?.models_downloaded_count ?? 0}/3 weights local · RAM{" "}
             {caps?.ram_available_gb !== null && caps?.ram_available_gb !== undefined
               ? `${caps.ram_available_gb} GB free`
@@ -142,20 +151,20 @@ export function OverviewView({
           </p>
         </div>
 
-        <div className="p-4 bg-surface">
+        <div className="p-4 bg-surface border border-line border-t-2 border-t-status-review rounded-sm shadow-panel hover:border-line-strong transition-colors">
           <p className="text-[10px] font-mono uppercase tracking-wider text-ink-muted">
             Evaluation Governance
           </p>
-          <div className="mt-1.5 flex items-center gap-2">
+          <div className="mt-2 flex items-center gap-2">
             <StatusPill
               label={`${status?.fixtures_pending_count ?? 0} PENDING`}
-              tone="review"
+              tone="neutral"
             />
-            <span className="font-mono text-[11px] text-ink-muted">
+            <span className="font-mono text-[11px] text-ink-muted tabular-nums">
               {status?.fixtures_approved_count ?? 0} approved
             </span>
           </div>
-          <p className="mt-2 font-mono text-[11px] text-ink-muted">
+          <p className="mt-2.5 font-mono text-[11px] text-ink-muted">
             ASR / UUA await organizer-approved fixtures
           </p>
         </div>
@@ -164,7 +173,7 @@ export function OverviewView({
       {/* Primary Workflows */}
       <section>
         <SectionLabel>Primary Workflows</SectionLabel>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-px bg-line border border-line rounded-sm overflow-hidden">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           {[
             {
               title: "Agent Workspace",
@@ -185,7 +194,10 @@ export function OverviewView({
               cta: "Inspect Traces",
             },
           ].map((item) => (
-            <div key={item.route} className="p-4 bg-surface flex flex-col justify-between gap-4">
+            <div
+              key={item.route}
+              className="p-4 bg-surface border border-line rounded-sm shadow-panel hover:border-accent-line hover:bg-elevated/60 hover:-translate-y-[1px] transition-all flex flex-col justify-between gap-4"
+            >
               <div>
                 <h3 className="text-[13px] font-medium text-ink-primary">{item.title}</h3>
                 <p className="text-xs text-ink-secondary leading-relaxed mt-1.5">{item.desc}</p>
@@ -193,13 +205,54 @@ export function OverviewView({
               <button
                 type="button"
                 onClick={() => onNavigate(item.route)}
-                className="inline-flex items-center gap-1.5 text-xs font-mono text-accent hover:text-ink-primary self-start transition-colors"
+                className="inline-flex items-center gap-1.5 text-xs font-mono text-accent hover:text-accent-hover self-start transition-colors active:scale-[0.98]"
               >
                 {item.cta}
                 <ArrowUpRight className="w-3.5 h-3.5" />
               </button>
             </div>
           ))}
+        </div>
+      </section>
+
+      {/* Guided 4-Min Demo Flow — Stepped Mission Bar */}
+      <section>
+        <SectionLabel right={<span className="font-mono text-[10px] text-ink-muted">DEMONSTRATION_SCRIPT.md</span>}>
+          Guided 4-Min Demo Flow
+        </SectionLabel>
+        <div className="p-3.5 border border-line bg-surface rounded-sm shadow-panel">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+            {[
+              { step: "01", label: "System Status", hint: "0:00", route: "overview" as NavRoute },
+              { step: "02", label: "Agent Workspace", hint: "0:25", route: "workspace" as NavRoute },
+              { step: "03", label: "Security Arena", hint: "1:15", route: "arena" as NavRoute },
+              { step: "04", label: "Recovery & DAG", hint: "2:15", route: "recovery" as NavRoute },
+              { step: "05", label: "ML & Eval Lab", hint: "3:05", route: "evaluation" as NavRoute },
+              { step: "06", label: "Docs & Close", hint: "3:45", route: "docs" as NavRoute },
+            ].map((s, idx) => (
+              <button
+                key={s.step}
+                type="button"
+                onClick={() => onNavigate(s.route)}
+                className="group relative flex items-center gap-2.5 px-2.5 py-2 border border-line bg-canvas/80 hover:border-accent hover:bg-elevated hover:shadow-glow-blue/50 rounded-xs text-left transition-all active:scale-[0.98]"
+              >
+                <span className="w-6 h-6 rounded-full border border-accent-line bg-accent-bg text-accent font-mono text-[10px] font-medium flex items-center justify-center shrink-0 group-hover:bg-accent group-hover:text-canvas transition-colors">
+                  {s.step}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[11px] font-medium text-ink-primary truncate">{s.label}</span>
+                  <span className="block font-mono text-[9px] text-ink-muted tabular-nums">{s.hint}</span>
+                </span>
+                <ArrowUpRight className="w-3 h-3 text-ink-muted group-hover:text-accent shrink-0 transition-colors" />
+                {idx < 5 ? (
+                  <span
+                    aria-hidden="true"
+                    className="hidden lg:block absolute -right-[7px] top-1/2 -translate-y-1/2 w-[5px] h-[1px] bg-line-strong z-10"
+                  />
+                ) : null}
+              </button>
+            ))}
+          </div>
         </div>
       </section>
 
@@ -303,8 +356,9 @@ export function OverviewView({
       ) : null}
 
       <p className="text-[11px] font-mono text-ink-muted">
-        Empirical evidence summary: {fmtNum(benchmarks?.comparison ? 19271 : 0)} preprocessed
-        records · 3 verified local classifiers · zero secrets exposed to frontend.
+        Empirical evidence summary: {fmtNum(retainedRecords)} preprocessed records ·{" "}
+        {verifiedModelsCount !== null ? verifiedModelsCount : "—"} verified local classifiers · zero
+        secrets exposed to frontend.
       </p>
     </div>
   );

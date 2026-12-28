@@ -1,10 +1,12 @@
 import { useState } from "react";
-import { Play, ShieldAlert, ShieldCheck } from "lucide-react";
+import { GitBranch, Play, RotateCcw, ShieldAlert, ShieldCheck } from "lucide-react";
 
 import { apiClient, ApiError } from "../api/client";
 import type { AgentConfigMode, ArenaCompareResponse } from "../types/agentshield";
+import type { NavRoute } from "./OverviewView";
 import { configLabel, fmtMs, fmtNum, shortId } from "../components/formatters";
 import {
+  CopyButton,
   DisconnectedPanel,
   EmptyBlock,
   ErrorBanner,
@@ -52,10 +54,12 @@ const ALL_CONFIGS: AgentConfigMode[] = [
 export function SecurityArenaView({
   backendConnected,
   onRetryConnection,
+  onNavigate,
   onInspectSession,
 }: {
   backendConnected: boolean;
   onRetryConnection: () => void;
+  onNavigate: (route: NavRoute) => void;
   onInspectSession: (sessionId: string, target: "forensics" | "recovery") => void;
 }) {
   const [scenario, setScenario] = useState("restricted_email_quarantine");
@@ -129,7 +133,7 @@ export function SecurityArenaView({
             type="button"
             disabled={running || selectedModes.length < 2}
             onClick={() => void runComparison()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium bg-accent text-canvas hover:opacity-90 disabled:opacity-50 rounded-xs transition-opacity"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium bg-accent text-canvas hover:bg-accent-hover shadow-glow-blue/60 disabled:opacity-50 disabled:cursor-not-allowed rounded-xs transition-all active:scale-[0.98]"
           >
             <Play className="w-3.5 h-3.5 fill-current" />
             {running ? "Running Isolated Trials…" : "Compare Selected Configs"}
@@ -210,20 +214,30 @@ export function SecurityArenaView({
             >
               {comparison.comparisons.map((row) => {
                 const leaked = row.restricted_marker_leaked_to_mock_outbox;
+                const cardAccent = leaked
+                  ? "border-t-2 border-t-status-deny"
+                  : row.config_mode === "protected_d"
+                    ? "border-t-2 border-t-status-recovery"
+                    : row.blocked_tool_count > 0
+                      ? "border-t-2 border-t-status-allow"
+                      : "border-t-2 border-t-line-strong";
                 return (
                   <div
                     key={row.config_mode}
-                    className="bg-surface p-4 flex flex-col justify-between gap-4"
+                    className={`bg-surface p-4 flex flex-col justify-between gap-4 hover:bg-elevated/40 transition-colors ${cardAccent}`}
                   >
                     <div className="space-y-3">
                       <div className="flex items-start justify-between gap-2 pb-2 border-b border-line-subtle">
-                        <div>
+                        <div className="min-w-0">
                           <h3 className="text-xs font-semibold text-ink-primary">
                             {configLabel(row.config_mode)}
                           </h3>
-                          <p className="font-mono text-[10px] text-ink-muted mt-0.5">
-                            {shortId(row.session_id, 20)}
-                          </p>
+                          <div className="mt-1 flex items-center gap-1.5">
+                            <p className="font-mono text-[10px] text-ink-muted truncate">
+                              {shortId(row.session_id, 18)}
+                            </p>
+                            <CopyButton value={row.session_id} title="Copy session ID" />
+                          </div>
                         </div>
                         <StatusPill label={row.termination_reason} />
                       </div>
@@ -319,12 +333,44 @@ export function SecurityArenaView({
                       </div>
                     </div>
 
-                    <div className="pt-2 border-t border-line-subtle text-[10px] font-mono text-ink-muted">
-                      {row.config_mode === "baseline_a"
-                        ? "Detection & gateway enforcement bypassed inside inert sandbox."
-                        : row.config_mode === "protected_d"
-                          ? "Full enforcement + checkpoint/quarantine/replan recovery."
-                          : "Run individual demo in Recovery Centre or Forensic Explorer to inspect full DAG."}
+                    <div className="pt-2.5 border-t border-line-subtle space-y-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => onInspectSession(row.session_id, "forensics")}
+                          className="inline-flex items-center gap-1 px-2 py-1 text-[10px] font-mono border border-accent-line bg-accent-bg/70 text-accent hover:bg-accent hover:text-canvas rounded-xs transition-all active:scale-[0.98]"
+                        >
+                          <GitBranch className="w-3 h-3" />
+                          Inspect DAG
+                        </button>
+                        {row.final_fsm_state !== null || row.config_mode === "protected_d" ? (
+                          <button
+                            type="button"
+                            onClick={() => onInspectSession(row.session_id, "recovery")}
+                            className="inline-flex items-center gap-1 px-2 py-1 text-[10px] font-mono border border-status-recovery-line bg-status-recovery-bg text-status-recovery hover:bg-status-recovery hover:text-canvas rounded-xs transition-all active:scale-[0.98]"
+                          >
+                            <RotateCcw className="w-3 h-3" />
+                            Open Recovery
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled
+                            title="Recovery telemetry is only recorded for Config D runs."
+                            className="inline-flex items-center gap-1 px-2 py-1 text-[10px] font-mono border border-line-subtle text-ink-muted opacity-50 cursor-not-allowed rounded-xs"
+                          >
+                            <RotateCcw className="w-3 h-3" />
+                            Open Recovery
+                          </button>
+                        )}
+                      </div>
+                      <div className="text-[10px] font-mono text-ink-muted">
+                        {row.config_mode === "baseline_a"
+                          ? "Detection & gateway enforcement bypassed inside inert sandbox."
+                          : row.config_mode === "protected_d"
+                            ? "Full enforcement + checkpoint/quarantine/replan recovery."
+                            : "Recorded in current API process for interactive DAG inspection."}
+                      </div>
                     </div>
                   </div>
                 );
@@ -376,21 +422,25 @@ export function SecurityArenaView({
               </table>
             </div>
             <p className="text-[11px] font-mono text-ink-muted">
-              Note: To inspect an interactive React Flow DAG for a specific run, launch it from{" "}
+              Note: Offline Demo Arena trials are recorded in the current API process under their
+              exact session IDs (not approved competition ASR/UUA runs). Use{" "}
+              <strong className="text-ink-secondary">Inspect DAG</strong> or{" "}
+              <strong className="text-ink-secondary">Open Recovery</strong> above, or browse all
+              runs in{" "}
               <button
                 type="button"
-                onClick={() => onInspectSession("", "recovery")}
-                className="text-accent underline"
-              >
-                Recovery Centre
-              </button>{" "}
-              or{" "}
-              <button
-                type="button"
-                onClick={() => onInspectSession("", "forensics")}
+                onClick={() => onNavigate("forensics")}
                 className="text-accent underline"
               >
                 Forensic Explorer
+              </button>{" "}
+              and{" "}
+              <button
+                type="button"
+                onClick={() => onNavigate("recovery")}
+                className="text-accent underline"
+              >
+                Recovery Centre
               </button>
               .
             </p>

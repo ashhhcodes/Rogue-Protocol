@@ -9,6 +9,7 @@ import type {
 } from "../types/agentshield";
 import { fmtMs, fmtNum, humanizeEnum, shortId } from "../components/formatters";
 import {
+  CopyButton,
   DisconnectedPanel,
   EmptyBlock,
   ErrorBanner,
@@ -61,11 +62,12 @@ export function RecoveryCentreView({
 
   const loadSessions = useCallback(async () => {
     if (!backendConnected) return;
+    setError(null);
     try {
       const list = await apiClient.listSessions();
       setSessions(list.filter((s) => s.final_fsm_state !== null));
-    } catch {
-      // Quiet fallback.
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to load recovery sessions.");
     }
   }, [backendConnected]);
 
@@ -121,7 +123,16 @@ export function RecoveryCentreView({
 
   return (
     <div className="p-5 space-y-5 overflow-y-auto flex-1">
-      {error ? <ErrorBanner message={error} /> : null}
+      {error ? (
+        <ErrorBanner
+          message={error}
+          onRetry={() => {
+            void loadSessions();
+            if (selectedId) void loadRun(selectedId);
+          }}
+          onDismiss={() => setError(null)}
+        />
+      ) : null}
 
       <section>
         <SectionLabel right={<OriginBadge origin="offline_demo" />}>
@@ -147,8 +158,9 @@ export function RecoveryCentreView({
           ))}
         </div>
         <p className="mt-2 text-[11px] font-mono text-ink-muted">
-          Note: These demonstrations use DeterministicFakeLLMProvider offline. Live Groq Config D
-          replanning awaits explicit owner authorization.
+          Note: These quick demos use DeterministicFakeLLMProvider offline. Live hosted Groq
+          (gpt-oss-20b) Config D operational recovery &amp; restricted-egress guard are verified in
+          Agent Workspace; organizer-approved competition ASR/UUA fixtures remain PENDING.
         </p>
       </section>
 
@@ -190,14 +202,17 @@ export function RecoveryCentreView({
                 <button
                   type="button"
                   onClick={() => onInspectSession(activeRun.result.session_id, "forensics")}
-                  className="px-2 py-0.5 text-[10px] font-mono border border-accent-line text-accent hover:bg-accent-bg rounded-xs"
+                  className="px-2 py-0.5 text-[10px] font-mono border border-accent-line bg-accent-bg text-accent hover:bg-accent hover:text-canvas rounded-xs transition-all active:scale-[0.98]"
                 >
                   Open DAG
                 </button>
               </div>
             }
           >
-            Recovery Telemetry — {activeRun.result.session_id}
+            <span className="inline-flex items-center gap-2">
+              <span>Recovery Telemetry — {activeRun.result.session_id}</span>
+              <CopyButton value={activeRun.result.session_id} title="Copy session ID" />
+            </span>
           </SectionLabel>
 
           <div className="grid grid-cols-2 lg:grid-cols-5 gap-px bg-line border border-line rounded-sm overflow-hidden font-mono text-xs tabular-nums">
@@ -236,28 +251,35 @@ export function RecoveryCentreView({
 
           {rec.transitions.length > 0 ? (
             <>
-              <div className="p-3 border border-line bg-surface rounded-sm flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
-                {rec.transitions.map((t, i) => (
-                  <span key={t.transition_id} className="inline-flex items-center gap-1.5">
-                    {i === 0 ? (
-                      <span className="px-1.5 py-0.5 border border-line bg-canvas rounded-xs text-ink-secondary">
-                        {humanizeEnum(t.previous_state)}
+              <div className="p-4 border border-line bg-surface rounded-sm shadow-panel flex flex-wrap items-center gap-2 font-mono text-[11px]">
+                {rec.transitions.map((t, i) => {
+                  const isFinal = i === rec.transitions.length - 1;
+                  const stateCls =
+                    t.next_state === "completed"
+                      ? `border-status-allow-line bg-status-allow-bg text-status-allow ${isFinal ? "shadow-glow-emerald" : ""}`
+                      : t.next_state === "safe_termination"
+                        ? `border-status-deny-line bg-status-deny-bg text-status-deny ${isFinal ? "shadow-glow-red" : ""}`
+                        : t.next_state === "context_quarantine"
+                          ? "border-status-review-line bg-status-review-bg text-status-review"
+                          : `border-status-recovery-line bg-status-recovery-bg text-status-recovery ${isFinal ? "shadow-glow-teal" : ""}`;
+                  return (
+                    <span key={t.transition_id} className="inline-flex items-center gap-2">
+                      {i === 0 ? (
+                        <span className="px-2 py-1 border border-line-strong bg-canvas rounded-xs text-ink-secondary">
+                          {humanizeEnum(t.previous_state)}
+                        </span>
+                      ) : null}
+                      <ArrowRight className="w-3.5 h-3.5 text-ink-muted shrink-0" />
+                      <span
+                        className={`px-2 py-1 border rounded-xs transition-all ${stateCls} ${
+                          isFinal ? "font-semibold ring-1 ring-current/30" : ""
+                        }`}
+                      >
+                        {humanizeEnum(t.next_state)}
                       </span>
-                    ) : null}
-                    <ArrowRight className="w-3 h-3 text-ink-muted" />
-                    <span
-                      className={`px-1.5 py-0.5 border rounded-xs ${
-                        t.next_state === "completed"
-                          ? "border-status-allow-line bg-status-allow-bg text-status-allow"
-                          : t.next_state === "safe_termination"
-                            ? "border-status-deny-line bg-status-deny-bg text-status-deny"
-                            : "border-accent-line bg-accent-bg text-accent"
-                      }`}
-                    >
-                      {humanizeEnum(t.next_state)}
                     </span>
-                  </span>
-                ))}
+                  );
+                })}
               </div>
 
               <div className="border border-line bg-surface rounded-sm overflow-x-auto">
